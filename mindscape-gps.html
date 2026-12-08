@@ -1,0 +1,1065 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Cartographie MindScape</title>
+
+<link rel="stylesheet"
+ href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<link rel="stylesheet"
+ href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+
+<link rel="stylesheet"
+ href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css">
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+html, body {
+    height: 100%;
+    margin: 0;
+    font-family: Arial, sans-serif;
+}
+
+#application {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+}
+
+#menu {
+    width: 280px;
+    min-width: 280px;
+    padding: 15px;
+    background: #f2f2f2;
+    border-right: 1px solid #ccc;
+    z-index: 1000;
+    overflow-y: auto;
+}
+
+#menu h2 {
+    margin-top: 0;
+    margin-bottom: 20px;
+    font-size: 21px;
+}
+
+#menu h3 {
+    margin-top: 22px;
+    font-size: 16px;
+}
+
+#map-container {
+    flex: 1;
+    position: relative;
+    min-width: 0;
+}
+
+#map {
+    width: 100%;
+    height: 100%;
+}
+
+#titre-carte {
+    position: absolute;
+    top: 12px;
+    left: 55px;
+    z-index: 1000;
+    background: white;
+    padding: 9px 15px;
+    border-radius: 5px;
+    box-shadow: 0 1px 5px #999;
+    font-size: 20px;
+    font-weight: bold;
+    pointer-events: none;
+}
+
+/* Décalage des boutons de zoom */
+.leaflet-control-zoom {
+    margin-top: 65px !important;
+}
+
+button {
+    cursor: pointer;
+    padding: 7px 10px;
+    border: 1px solid #aaa;
+    border-radius: 4px;
+    background: white;
+}
+
+button:hover {
+    background: #e5e5e5;
+}
+
+button.action {
+    width: 100%;
+    margin-top: 8px;
+    background: #e1e9f5;
+    border-color: #9aacc5;
+}
+
+.couche {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 4px;
+    border-bottom: 1px solid #ddd;
+    font-size: 13px;
+}
+
+.couche input {
+    flex-shrink: 0;
+}
+
+.couche-nom {
+    flex: 1;
+    overflow-wrap: anywhere;
+}
+
+.supprimer {
+    padding: 3px 7px;
+    color: #a00;
+    border: none;
+    background: transparent;
+}
+
+#information {
+    margin-top: 15px;
+    padding: 9px;
+    background: white;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.point-csv {
+    border: 2px solid #333;
+    border-radius: 50%;
+    width: 14px;
+    height: 14px;
+    box-shadow: 0 0 2px #222;
+}
+
+@media (max-width: 650px) {
+    #menu {
+        width: 210px;
+        min-width: 210px;
+        padding: 9px;
+    }
+
+    #titre-carte {
+        font-size: 16px;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<div id="application">
+
+    <aside id="menu">
+
+        <h2>Cartographie</h2>
+
+        <h3>Importer des fichiers CSV</h3>
+
+        <input type="file" id="fichiersCSV"
+               accept=".csv,text/csv" multiple
+               style="display:none;">
+
+        <button class="action"
+                onclick="document.getElementById('fichiersCSV').click()">
+            Importer des fichiers CSV
+        </button>
+
+        <h3>Couches importées</h3>
+
+        <div id="listeCouches">
+            <p style="font-size:12px;color:#777">
+                Aucun fichier importé.
+            </p>
+        </div>
+
+        <button class="action" onclick="toutAfficher()">
+            Tout afficher
+        </button>
+
+        <button class="action" onclick="toutMasquer()">
+            Tout masquer
+        </button>
+
+        <div id="information">
+            <strong>Informations</strong>
+            <p>
+                Clic droit sur la carte : ajouter un point.
+                Clic droit sur un point manuel : le supprimer.
+            </p>
+        </div>
+
+    </aside>
+
+    <main id="map-container">
+
+        <div id="titre-carte">Cartographie</div>
+
+        <div id="map"></div>
+
+    </main>
+
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
+
+<script>
+
+/* =====================================================
+   CONFIGURATION DES PROJECTIONS
+===================================================== */
+
+proj4.defs(
+    "EPSG:2154",
+    "+proj=lcc +lat_0=46.5 +lon_0=3 " +
+    "+lat_1=49 +lat_2=44 " +
+    "+x_0=700000 +y_0=6600000 " +
+    "+ellps=GRS80 +units=m +no_defs"
+);
+
+proj4.defs(
+    "EPSG:27572",
+    "+proj=lcc +lat_0=46.8 +lon_0=2.33722917 " +
+    "+lat_1=46.8 +k_0=0.999 " +
+    "+x_0=600000 +y_0=2200000 " +
+    "+ellps=clrk72 " +
+    "+towgs84=-168,-60,320,0,0,0,0 " +
+    "+units=m +no_defs"
+);
+
+
+/* =====================================================
+   INITIALISATION DE LA CARTE
+===================================================== */
+
+const map = L.map("map").setView([46.6, 2.4], 6);
+
+L.tileLayer(
+    "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+    {
+        attribution: "Tiles © Esri",
+        maxZoom: 19
+    }
+).addTo(map);
+
+
+/* =====================================================
+   GROUPE GLOBAL DE REGROUPEMENT DES POINTS CSV
+===================================================== */
+
+const groupeGlobal = L.markerClusterGroup({
+
+    maxClusterRadius: 45,
+
+    spiderfyOnMaxZoom: true,
+
+    spiderfyDistanceMultiplier: 1.5,
+
+    showCoverageOnHover: true,
+
+    zoomToBoundsOnClick: true,
+
+    animate: true,
+
+    animateAddingMarkers: true,
+
+    removeOutsideVisibleBounds: false
+
+});
+
+map.addLayer(groupeGlobal);
+
+
+/* =====================================================
+   GROUPE DES POINTS MANUELS
+===================================================== */
+
+const pointsManuels = L.featureGroup().addTo(map);
+
+
+/* =====================================================
+   VARIABLES
+===================================================== */
+
+let couchesCSV = [];
+
+let prochainId = 1;
+
+
+/* =====================================================
+   OUTILS CSV
+===================================================== */
+
+function nettoyerTexte(valeur) {
+
+    if (valeur === null || valeur === undefined) {
+        return "";
+    }
+
+    return String(valeur).trim().replace(/^\uFEFF/, "");
+}
+
+
+function normaliserNom(nom) {
+
+    return nettoyerTexte(nom)
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+}
+
+
+function obtenirChamp(ligne, noms) {
+
+    const cles = Object.keys(ligne);
+
+    for (const nom of noms) {
+
+        const recherche = normaliserNom(nom);
+
+        const cle = cles.find(
+            k => normaliserNom(k) === recherche
+        );
+
+        if (cle !== undefined) {
+            return ligne[cle];
+        }
+    }
+
+    return null;
+}
+
+
+/* =====================================================
+   CONVERSION DES COULEURS
+===================================================== */
+
+function convertirCouleur(couleur) {
+
+    if (!couleur) return "blue";
+
+    const c = nettoyerTexte(couleur).toLowerCase();
+
+    const couleurs = {
+
+        "vert": "green",
+        "verte": "green",
+        "green": "green",
+
+        "rouge": "red",
+        "red": "red",
+
+        "bleu": "blue",
+        "bleue": "blue",
+        "blue": "blue",
+
+        "jaune": "yellow",
+        "yellow": "yellow",
+
+        "noir": "black",
+        "noire": "black",
+        "black": "black",
+
+        "blanc": "white",
+        "blanche": "white",
+        "white": "white",
+
+        "orange": "orange",
+
+        "violet": "purple",
+        "violette": "purple",
+        "purple": "purple",
+
+        "magenta": "magenta",
+
+        "gris": "gray",
+        "grise": "gray",
+        "gray": "gray"
+    };
+
+    return couleurs[c] || c;
+}
+
+
+/* =====================================================
+   CONVERSION DES COORDONNÉES ANGULAIRES
+===================================================== */
+
+function convertirAngle(valeur, type) {
+
+    if (valeur === null || valeur === undefined) {
+        return NaN;
+    }
+
+    let texte = nettoyerTexte(valeur)
+        .toUpperCase()
+        .replace(/,/g, ".");
+
+    if (!texte) return NaN;
+
+    let signe = 1;
+
+    if (/[SW]/.test(texte)) {
+        signe = -1;
+    }
+
+    texte = texte.replace(/[NSEW]/g, " ");
+
+    const nombres = texte.match(/[-+]?\d+(?:\.\d+)?/g);
+
+    if (!nombres || nombres.length === 0) {
+        return NaN;
+    }
+
+    if (nombres.length === 1) {
+
+        let resultat = parseFloat(nombres[0]);
+
+        if (/[SW]/.test(nettoyerTexte(valeur).toUpperCase())) {
+            resultat = -Math.abs(resultat);
+        }
+
+        return resultat;
+    }
+
+    const degres = Math.abs(parseFloat(nombres[0]));
+    const minutes = nombres.length >= 2
+        ? Math.abs(parseFloat(nombres[1]))
+        : 0;
+    const secondes = nombres.length >= 3
+        ? Math.abs(parseFloat(nombres[2]))
+        : 0;
+
+    if (minutes >= 60 || secondes >= 60) {
+        return NaN;
+    }
+
+    const resultat = (degres + minutes / 60 + secondes / 3600) * signe;
+
+    if (type === "latitude" && Math.abs(resultat) > 90) {
+        return NaN;
+    }
+
+    if (type === "longitude" && Math.abs(resultat) > 180) {
+        return NaN;
+    }
+
+    return resultat;
+}
+
+
+/* =====================================================
+   DÉTECTION AUTOMATIQUE DU SYSTÈME
+===================================================== */
+
+function detecterSysteme(lat, lon) {
+
+    const latTexte = nettoyerTexte(lat);
+    const lonTexte = nettoyerTexte(lon);
+
+    const latitude = parseFloat(latTexte.replace(",", "."));
+    const longitude = parseFloat(lonTexte.replace(",", "."));
+
+    if (
+        Number.isFinite(latitude) &&
+        Number.isFinite(longitude) &&
+        Math.abs(latitude) <= 90 &&
+        Math.abs(longitude) <= 180
+    ) {
+
+        if (
+            /[°'"]/.test(latTexte) ||
+            /[°'"]/.test(lonTexte) ||
+            /[NSEW]/i.test(latTexte) ||
+            /[NSEW]/i.test(lonTexte)
+        ) {
+            return "ANGULAIRE";
+        }
+
+        return "DD";
+    }
+
+    if (
+        Number.isFinite(longitude) &&
+        Number.isFinite(latitude) &&
+        longitude > 100000 &&
+        longitude < 1300000 &&
+        latitude > 5000000
+    ) {
+        return "EPSG:2154";
+    }
+
+    if (
+        Number.isFinite(longitude) &&
+        Number.isFinite(latitude) &&
+        longitude > 100000 &&
+        longitude < 1300000 &&
+        latitude > 1500000 &&
+        latitude < 4000000
+    ) {
+        return "EPSG:27572";
+    }
+
+    return "INCONNU";
+}
+
+
+/* =====================================================
+   CONVERSION EN WGS84
+===================================================== */
+
+function convertirCoordonnees(ligne) {
+
+    const lat = obtenirChamp(
+        ligne,
+        ["latitude", "lat", "y", "nord", "northing"]
+    );
+
+    const lon = obtenirChamp(
+        ligne,
+        ["longitude", "lon", "long", "lng", "x", "est", "easting"]
+    );
+
+    if (lat === null || lon === null) {
+        return null;
+    }
+
+    const systeme = detecterSysteme(lat, lon);
+
+    if (
+        systeme === "EPSG:2154" ||
+        systeme === "EPSG:27572"
+    ) {
+
+        const x = parseFloat(
+            nettoyerTexte(lon).replace(",", ".")
+        );
+
+        const y = parseFloat(
+            nettoyerTexte(lat).replace(",", ".")
+        );
+
+        if (!Number.isFinite(x) || !Number.isFinite(y)) {
+            return null;
+        }
+
+        try {
+
+            const resultat = proj4(
+                systeme,
+                "EPSG:4326",
+                [x, y]
+            );
+
+            if (
+                !Number.isFinite(resultat[0]) ||
+                !Number.isFinite(resultat[1])
+            ) {
+                return null;
+            }
+
+            return {
+                latitude: resultat[1],
+                longitude: resultat[0],
+                systeme: systeme
+            };
+
+        } catch (erreur) {
+
+            console.error("Erreur de projection :", erreur);
+
+            return null;
+        }
+    }
+
+    if (systeme === "INCONNU") {
+        return null;
+    }
+
+    const latitude = convertirAngle(lat, "latitude");
+    const longitude = convertirAngle(lon, "longitude");
+
+    if (
+        !Number.isFinite(latitude) ||
+        !Number.isFinite(longitude) ||
+        Math.abs(latitude) > 90 ||
+        Math.abs(longitude) > 180
+    ) {
+        return null;
+    }
+
+    return {
+        latitude: latitude,
+        longitude: longitude,
+        systeme: systeme
+    };
+}
+
+
+/* =====================================================
+   CRÉATION DES MARQUEURS CSV
+===================================================== */
+
+function creerMarqueur(ligne, coordonnees, nomFichier) {
+
+    const nom = obtenirChamp(
+        ligne,
+        ["nom", "name", "libelle", "lieu"]
+    ) || "Point sans nom";
+
+    const description = obtenirChamp(
+        ligne,
+        ["description", "commentaire", "details"]
+    ) || "";
+
+    const couleur = convertirCouleur(
+        obtenirChamp(ligne, ["couleur", "color"])
+    );
+
+    const icone = L.divIcon({
+
+        className: "",
+
+        html:
+            '<div class="point-csv" style="' +
+            'background:' + couleur + '"></div>',
+
+        iconSize: [16, 16],
+
+        iconAnchor: [8, 8]
+
+    });
+
+    const marqueur = L.marker(
+        [
+            coordonnees.latitude,
+            coordonnees.longitude
+        ],
+        {
+            icon: icone,
+            title: nom
+        }
+    );
+
+    const contenu = document.createElement("div");
+
+    const titre = document.createElement("strong");
+    titre.textContent = nom;
+
+    const texteDescription = document.createElement("p");
+    texteDescription.textContent = description;
+
+    const texteFichier = document.createElement("small");
+    texteFichier.textContent = "Fichier : " + nomFichier;
+
+    const texteCoordonnees = document.createElement("small");
+    texteCoordonnees.textContent =
+        "Coordonnées : " +
+        coordonnees.latitude.toFixed(6) + ", " +
+        coordonnees.longitude.toFixed(6);
+
+    contenu.appendChild(titre);
+    contenu.appendChild(texteDescription);
+    contenu.appendChild(texteFichier);
+    contenu.appendChild(document.createElement("br"));
+    contenu.appendChild(texteCoordonnees);
+
+    marqueur.bindPopup(contenu);
+
+    return marqueur;
+}
+
+
+/* =====================================================
+   IMPORT D'UN FICHIER CSV
+===================================================== */
+
+function importerUnFichier(fichier) {
+
+    Papa.parse(fichier, {
+
+        header: true,
+
+        skipEmptyLines: true,
+
+        transformHeader: function(header) {
+            return nettoyerTexte(header);
+        },
+
+        complete: function(resultat) {
+
+            const donnees = resultat.data;
+
+            const couche = {
+
+                id: prochainId++,
+
+                nom: fichier.name,
+
+                marqueurs: [],
+
+                visible: true,
+
+                erreurs: 0,
+
+                systemes: {}
+
+            };
+
+            donnees.forEach(function(ligne) {
+
+                const coordonnees = convertirCoordonnees(ligne);
+
+                if (!coordonnees) {
+
+                    couche.erreurs++;
+
+                    return;
+                }
+
+                const marqueur = creerMarqueur(
+                    ligne,
+                    coordonnees,
+                    fichier.name
+                );
+
+                couche.marqueurs.push(marqueur);
+
+                couche.systemes[coordonnees.systeme] =
+                    (couche.systemes[coordonnees.systeme] || 0) + 1;
+
+            });
+
+            if (couche.marqueurs.length === 0) {
+
+                alert(
+                    "Aucun point valide dans le fichier " +
+                    fichier.name +
+                    ". Vérifie les colonnes et les coordonnées."
+                );
+
+                return;
+            }
+
+            couchesCSV.push(couche);
+
+            groupeGlobal.addLayers(couche.marqueurs);
+
+            actualiserListeCouches();
+
+            const limites = L.featureGroup(
+                couche.marqueurs
+            ).getBounds();
+
+            if (limites.isValid()) {
+                map.fitBounds(limites, {padding: [30, 30]});
+            }
+
+            afficherInformation(
+                fichier.name +
+                " : " +
+                couche.marqueurs.length +
+                " points importés. " +
+                couche.erreurs +
+                " lignes ignorées."
+            );
+
+            console.log(
+                "Import terminé :",
+                fichier.name,
+                couche.systemes
+            );
+
+        },
+
+        error: function(erreur) {
+
+            alert(
+                "Erreur de lecture du fichier : " +
+                fichier.name
+            );
+
+            console.error(erreur);
+
+        }
+
+    });
+
+}
+
+
+/* =====================================================
+   IMPORT AUTOMATIQUE DES FICHIERS SÉLECTIONNÉS
+===================================================== */
+
+document.getElementById("fichiersCSV").addEventListener(
+    "change",
+    function() {
+
+        const fichiers = Array.from(this.files || []);
+
+        if (fichiers.length === 0) {
+            return;
+        }
+
+        fichiers.forEach(function(fichier) {
+
+            importerUnFichier(fichier);
+
+        });
+
+        this.value = "";
+
+    }
+);
+
+
+/* =====================================================
+   GESTION DES COUCHES
+===================================================== */
+
+function actualiserListeCouches() {
+
+    const liste = document.getElementById("listeCouches");
+
+    liste.innerHTML = "";
+
+    if (couchesCSV.length === 0) {
+
+        liste.innerHTML =
+            '<p style="font-size:12px;color:#777">' +
+            'Aucun fichier importé.</p>';
+
+        return;
+    }
+
+    couchesCSV.forEach(function(couche) {
+
+        const ligne = document.createElement("div");
+
+        ligne.className = "couche";
+
+        const caseVisible = document.createElement("input");
+
+        caseVisible.type = "checkbox";
+
+        caseVisible.checked = couche.visible;
+
+        caseVisible.onchange = function() {
+
+            changerVisibilite(couche.id, caseVisible.checked);
+
+        };
+
+        const nom = document.createElement("span");
+
+        nom.className = "couche-nom";
+
+        nom.textContent =
+            couche.nom +
+            " (" + couche.marqueurs.length + ")";
+
+        const supprimer = document.createElement("button");
+
+        supprimer.className = "supprimer";
+
+        supprimer.textContent = "✕";
+
+        supprimer.title = "Supprimer cette couche";
+
+        supprimer.onclick = function() {
+
+            supprimerCouche(couche.id);
+
+        };
+
+        ligne.appendChild(caseVisible);
+        ligne.appendChild(nom);
+        ligne.appendChild(supprimer);
+
+        liste.appendChild(ligne);
+
+    });
+
+}
+
+
+function changerVisibilite(id, visible) {
+
+    const couche = couchesCSV.find(c => c.id === id);
+
+    if (!couche) return;
+
+    couche.visible = visible;
+
+    if (visible) {
+
+        groupeGlobal.addLayers(couche.marqueurs);
+
+    } else {
+
+        groupeGlobal.removeLayers(couche.marqueurs);
+
+    }
+
+}
+
+
+function supprimerCouche(id) {
+
+    const index = couchesCSV.findIndex(c => c.id === id);
+
+    if (index === -1) return;
+
+    const couche = couchesCSV[index];
+
+    groupeGlobal.removeLayers(couche.marqueurs);
+
+    couchesCSV.splice(index, 1);
+
+    actualiserListeCouches();
+
+    afficherInformation(
+        "Couche supprimée : " + couche.nom
+    );
+
+}
+
+
+function toutAfficher() {
+
+    couchesCSV.forEach(function(couche) {
+
+        couche.visible = true;
+
+        groupeGlobal.addLayers(couche.marqueurs);
+
+    });
+
+    actualiserListeCouches();
+
+}
+
+
+function toutMasquer() {
+
+    couchesCSV.forEach(function(couche) {
+
+        couche.visible = false;
+
+        groupeGlobal.removeLayers(couche.marqueurs);
+
+    });
+
+    actualiserListeCouches();
+
+}
+
+
+/* =====================================================
+   POINTS MANUELS
+   CLIC DROIT : AJOUTER OU SUPPRIMER
+===================================================== */
+
+map.on("contextmenu", function(e) {
+
+    let pointTrouve = null;
+
+    pointsManuels.eachLayer(function(point) {
+
+        const distance = map.distance(
+            e.latlng,
+            point.getLatLng()
+        );
+
+        if (distance < 15) {
+            pointTrouve = point;
+        }
+
+    });
+
+    // Un point manuel existe à proximité : on le supprime
+    if (pointTrouve) {
+
+        pointsManuels.removeLayer(pointTrouve);
+
+        afficherInformation("Point manuel supprimé.");
+
+        return;
+    }
+
+    // Aucun point manuel à proximité : on en ajoute un
+    const latitude = e.latlng.lat;
+    const longitude = e.latlng.lng;
+
+    const marqueur = L.marker([
+        latitude,
+        longitude
+    ]);
+
+    marqueur.bindPopup(
+        "<strong>Point manuel</strong><br>" +
+        "Latitude : " + latitude.toFixed(6) + "<br>" +
+        "Longitude : " + longitude.toFixed(6) +
+        "<br><small>Clic droit sur le point pour le supprimer</small>"
+    );
+
+    pointsManuels.addLayer(marqueur);
+
+    afficherInformation(
+        "Point ajouté : " +
+        latitude.toFixed(6) + ", " +
+        longitude.toFixed(6)
+    );
+
+});
+
+
+/* =====================================================
+   INFORMATIONS
+===================================================== */
+
+function afficherInformation(message) {
+
+    const information = document.getElementById("information");
+
+    information.innerHTML = "";
+
+    const titre = document.createElement("strong");
+
+    titre.textContent = "Informations";
+
+    const texte = document.createElement("p");
+
+    texte.textContent = message;
+
+    information.appendChild(titre);
+    information.appendChild(texte);
+
+}
+
+</script>
+
+</body>
+</html>
+
