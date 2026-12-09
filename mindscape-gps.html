@@ -276,7 +276,7 @@ const groupeGlobal = L.markerClusterGroup({
 
     showCoverageOnHover: true,
 
-    zoomToBoundsOnClick: true,
+    zoomToBoundsOnClick: false,
 
     animate: true,
 
@@ -287,6 +287,23 @@ const groupeGlobal = L.markerClusterGroup({
 });
 
 map.addLayer(groupeGlobal);
+
+// Clic simple sur une pastille de regroupement : on éclate les points
+// autour d'elle (spiderfy) sans modifier le zoom.
+// Double clic : on zoome sur le groupe comme le comportement standard.
+let minuteurClicCluster = null;
+
+groupeGlobal.on("clusterclick", function(e) {
+    clearTimeout(minuteurClicCluster);
+    minuteurClicCluster = setTimeout(function() {
+        e.layer.spiderfy();
+    }, 250);
+});
+
+groupeGlobal.on("clusterdblclick", function(e) {
+    clearTimeout(minuteurClicCluster);
+    e.layer.zoomToBounds({padding: [20, 20]});
+});
 
 
 /* =====================================================
