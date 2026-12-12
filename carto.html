@@ -434,7 +434,7 @@ button.action {
 
     <aside id="menu">
 
-        <h2><a href="https://jplrpro.github.io/mindscape/" target="_blank" rel="noopener noreferrer" title="Mindscape – graphes relationnels et chronologiques">Carto MindScape</a></h2>
+        <h2><a href="https://jplrpro.github.io/MindScape-Download/" target="_blank" rel="noopener noreferrer" title="Mindscape – graphes relationnels et chronologiques">Carto MindScape</a></h2>
 
         <h3>Trouver une adresse ou des coordonnées</h3>
 
@@ -560,6 +560,16 @@ button.action {
                     de points ; la survoler indique le détail par fichier.</li>
                 <li>Clic sur une pastille de regroupement : écarter les points.
                     Double clic : zoomer dessus.</li>
+                <li>Champ « Trouver une adresse ou des coordonnées » : saisir
+                    une adresse, ou des coordonnées (degrés décimaux, degrés
+                    minutes secondes, Lambert 93 ou Lambert II étendu) pour
+                    aller au point.</li>
+                <li>Ouvrir la page directement sur un point GPS, en ajoutant
+                    des paramètres à son adresse :<br>
+                    <code style="word-break:break-all;">carto.html?lat=44.407497&amp;lon=4.93444</code><br>
+                    ou <code style="word-break:break-all;">carto.html?point=832100%201876975</code><br>
+                    Options : <code>&amp;zoom=15</code> et
+                    <code style="word-break:break-all;">&amp;nom=Mon%20point</code>.</li>
             </ul>
         </div>
 
@@ -581,7 +591,7 @@ button.action {
 
     <main id="map-container">
 
-        <div id="titre-carte"><a href="https://jplrpro.github.io/mindscape/" target="_blank" rel="noopener noreferrer" title="Mindscape – graphes relationnels et chronologiques">Carto MindScape</a></div>
+        <div id="titre-carte"><a href="https://jplrpro.github.io/MindScape-Download/" target="_blank" rel="noopener noreferrer" title="Mindscape – graphes relationnels et chronologiques">Carto MindScape</a></div>
 
         <div id="map"></div>
 
@@ -801,9 +811,9 @@ proj4.defs(
 proj4.defs(
     "EPSG:27572",
     "+proj=lcc +lat_0=46.8 +lon_0=2.33722917 " +
-    "+lat_1=46.8 +k_0=0.99987742 " +
+    "+lat_1=46.8 +k_0=0.999 " +
     "+x_0=600000 +y_0=2200000 " +
-    "+a=6378249.2 +b=6356515 " +
+    "+ellps=clrk72 " +
     "+towgs84=-168,-60,320,0,0,0,0 " +
     "+units=m +no_defs"
 );
@@ -3441,6 +3451,58 @@ function afficherInformation(message) {
     champ.addEventListener("keydown", function(e) {
         if (e.key === "Enter") lancerRecherche();
     });
+
+
+    /* -------------------------------------------------
+       POINT REÇU DANS L'ADRESSE DE LA PAGE
+
+       carto.html?lat=44.407497&lon=4.93444
+       carto.html?point=44.407497,4.93444
+       (mêmes formats que le champ : degrés, DMS, Lambert…)
+
+       Options : &zoom=15   &nom=Mon%20point
+    ------------------------------------------------- */
+
+    (function() {
+
+        const params = new URLSearchParams(window.location.search);
+
+        let saisie = params.get("point") || params.get("coord");
+
+        if (!saisie) {
+
+            const lat = params.get("lat") || params.get("latitude");
+
+            const lon = params.get("lon") || params.get("lng") ||
+                        params.get("long") || params.get("longitude");
+
+            if (lat && lon) saisie = lat.trim() + ", " + lon.trim();
+        }
+
+        if (!saisie) return;
+
+        const coordonnees = analyserCoordonnees(saisie);
+
+        if (!coordonnees || coordonnees.erreur) {
+            message("Point reçu non reconnu : " + saisie);
+            return;
+        }
+
+        const nom = params.get("nom");
+
+        if (nom) coordonnees.libelle = nom;
+
+        const zoom = parseInt(params.get("zoom"), 10);
+
+        if (Number.isFinite(zoom) && zoom >= 1 && zoom <= 20) {
+            coordonnees.zoom = zoom;
+        }
+
+        champ.value = saisie;
+
+        montrer(coordonnees);
+
+    })();
 
 })();
 
