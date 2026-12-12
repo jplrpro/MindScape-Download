@@ -61,9 +61,10 @@ Un fichier `.desktop` est fourni pour lancer Mindscape depuis le menu d'Ubuntu.
 3. Ouvrez un onglet chrono avec **+ Onglet Chrono** pour placer des événements et des périodes dans le temps.
 4. Enregistrez votre travail depuis le menu **Fichier**.
 
-## Soutenir le projet
+## Soutenir le projet par un don
 
-Mindscape est développé sur mon temps personnel. Si l'outil vous est utile, vous pouvez soutenir son auteur : *https://donate.stripe.com/eVq8wP8LR7SgfprdOo2sM03*.
+Mindscape est développé sur mon temps personnel. Il génère des frais de développement/hébergement.
+Si l'outil vous est utile, vous pouvez le soutenir en faisant un don pour permettre sa maintenance et son évolution : *https://donate.stripe.com/eVq8wP8LR7SgfprdOo2sM03*.
 
 ## Licence
 
